@@ -6,6 +6,28 @@
 // the snapshot figures and checks the number board.json carries, and farmSteps is the same
 // derivation main.ts writes to board.json (category, chains, TVL and age decide the action, the
 // capital, the hold and every cost and time). No name is special-cased.
+//
+// How the page works. The state object holds the whole view: the search query, the category
+// and chain filters, which tab is showing (pre-token or live), the sort key and direction,
+// and the slug of the open detail drawer. render() rebuilds the page from state on every
+// change, so there is no stale DOM to keep in sync: a filter, a sort or a search just sets
+// state and calls render().
+//
+// Sorting is by implied value, TVL, seven-day growth, age or name, each with a direction
+// toggle; nulls sort to the end, so a protocol with no growth figure never outranks one
+// with a real number. Filtering is by category, by chain, and by a free-text search over
+// name, slug, category and chains. The pre-token tab shows the ranked board; the live tab
+// shows the protocols that already trade, with their market caps instead of a model.
+//
+// The detail drawer recomputes the row in the page: impliedOf runs the same five-factor
+// model main.ts ran, and the drawer prints the recomputed number next to the one board.json
+// carries. If they differ, the data is stale and the drawer says so. The farm plan is
+// derived in the page by the same rules main.ts used, so the drawer and the board can
+// never disagree about a protocol's plan.
+//
+// The URL hash carries the view (search, filters, open protocol), so a filtered board or
+// an open detail can be shared as a link; readHash restores it on load and writeHash keeps
+// it in step. Keyboard: rows open with Enter or Space, Escape closes the drawer.
 (function () {
   'use strict';
 
@@ -52,6 +74,10 @@
     return Math.max(1, Math.round(row.tvl_usd * model.base_multiple * categoryFactor(row.category) * growthMult * maturity * chainMult));
   }
 
+  // A tiny element builder: el('div', {class: 'x', text: 'y'}, child1, child2). Attributes
+  // named class/text/html are special (class name, text content, inner HTML); names starting
+  // with 'on' become event listeners; anything else becomes a DOM attribute. Children may be
+  // nodes, strings or arrays, so a whole section can be built in one nested call.
   function el(tag, attrs) {
     var node = document.createElement(tag);
     if (attrs) {
@@ -183,6 +209,8 @@
     else window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }
 
+  // The rows the filters leave: category and chain must match, and the search query (if any)
+  // must appear in the name, slug, category or chain list. An empty query matches everything.
   function rows() {
     var q = state.q.trim().toLowerCase();
     return DATA.rows.filter(function (r) {
@@ -193,6 +221,9 @@
       return hay.indexOf(q) >= 0;
     });
   }
+  // Sort a filtered list by the active key and direction. Nulls are pushed to the end
+  // (growth uses -Infinity, age uses Infinity), and the slug breaks ties, so the order is
+  // stable and identical on every render for the same state.
   function sortedRows(list) {
     var key = state.sort;
     return list.slice().sort(function (a, b) {
@@ -366,6 +397,10 @@
   var dialog = el('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', function () { state.selected = null; writeHash(); });
 
+  // Open the detail drawer for one protocol: the model's own inputs as an equation, the
+  // page's recomputation of the implied value next to the board's number, and the farm
+  // plan derived in the page. The drawer's open state is written to the URL hash, so a
+  // shared link can open straight onto a protocol; closing it clears the hash.
   function openDetail(slug) {
     var row = DATA.rows.filter(function (r) { return r.slug === slug; })[0];
     if (!row) return;
@@ -413,6 +448,10 @@
     }
   }
 
+  // Rebuild the whole page from state: header, lede, controls, the active tab's table and
+  // the model panel (pre-token tab only). The dialog is appended once and reused; if a
+  // protocol is selected, its drawer is reopened after the rebuild so it survives a
+  // filter or sort change.
   function render() {
     app.textContent = '';
     var shell = el('div', { class: 'shell' });

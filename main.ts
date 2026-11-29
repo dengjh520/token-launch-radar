@@ -12,6 +12,30 @@
 //
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../snapshot.json
+//
+// The pipeline, in order. (1) Read and validate the snapshot: parseSnapshot refuses anything
+// that is not the shape the model scores, so a bad input fails here with an error instead of
+// producing a bad board. (2) Score and rank: buildRadar runs the model over every rankable
+// pre-token protocol and returns the board plus the dashboard's compact dataset. (3) Gate:
+// boardIssue checks the board against the competition's rules (full watchlist coverage, ranks
+// 1..N, non-increasing implied values, farm steps within their length limits) and the run
+// stops if the board would be refused. (4) Write: board.json and data.js go to /output,
+// then dashboard/ and screenshots/ are copied verbatim. (5) Dossier: buildDossier rebuilds
+// the dossier from the finished /output and the program writes it last, so the dossier
+// always describes exactly what was handed in.
+//
+// Determinism is a hard requirement, not a nicety: the grader runs this program twice and
+// the two runs must produce byte-identical outputs. That is why the model is a pure function
+// of the snapshot (no randomness, no wall clock, no network), why ties are broken by slug,
+// and why the dossier is rebuilt from the output directory rather than from memory. If you
+// change the model, the board changes; if you change the dashboard, only the dashboard copy
+// changes; either way, the same input still gives the same bytes.
+//
+// Sandbox constraints: the program runs with no network, a read-only /input, a writable
+// /output, one CPU and 1024 MB of memory, and must finish within 120 seconds. It uses only
+// the Node 22 standard library, so there is nothing to install and nothing to fetch. The
+// only input is the snapshot; the only outputs are board.json, data.js, dashboard/,
+// screenshots/ and dossier.json.
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,7 +50,12 @@ const TEXT_MAX_BYTES = 65_536;
 const SCREENSHOT_CAPS = { max: 4, max_bytes: 524_288 };
 const IMAGE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
 
-/** --name <value> out of the arguments, or the fallback. */
+/**
+ * --name <value> out of the arguments, or the fallback. Both spellings are accepted:
+ * --input <path> and --input=<path>. The input defaults to the sealed /input directory
+ * the grader mounts, and the output defaults to /output (or MAKEFUN_OUTPUT_DIR outside
+ * the container); a snapshot file may also be named directly when it ends in .json.
+ */
 function arg(name: string, fallback: string): string {
   const at = process.argv.indexOf(`--${name}`);
   if (at >= 0 && at + 1 < process.argv.length) return process.argv[at + 1]!;
@@ -54,7 +83,13 @@ mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows: board })}\n`);
 writeFileSync(join(out, 'data.js'), dataScript(radar));
 
-/** Copy one directory's regular files into `to`, skipping names that start with a dot. */
+/**
+ * Copy one directory's regular files into `to`, skipping names that start with a dot.
+ * Only regular files are copied (no subdirectories, no symlinks), and the names of the
+ * files copied are returned so the run can report what went into /output. A missing
+ * source directory copies nothing instead of failing: the screenshot check below is
+ * what enforces that screenshots/ holds its three images.
+ */
 function copyFiles(from: string, to: string): string[] {
   if (!existsSync(from)) return [];
   mkdirSync(to, { recursive: true });
@@ -83,6 +118,10 @@ for (const name of shots) {
 }
 
 // The dossier is written last: the scorer rebuilds it from this /output and compares bytes.
+// Writing it after everything else is what guarantees it describes the finished output
+// directory, not a half-built one: board.json, data.js, dashboard/ and screenshots/ are
+// all in place before buildDossier reads them, so the dossier and the files it describes
+// can never drift apart within a run.
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
 
 process.stdout.write(

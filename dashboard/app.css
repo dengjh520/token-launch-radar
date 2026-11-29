@@ -1,5 +1,20 @@
 /* Token Radar, radar-2: a dark radar-screen theme. One palette, two radii, two families;
    everything else is spacing, a hairline and a type step. */
+/* The palette is a dark radar screen: a near-black blue canvas, two raised surfaces, a
+   pale ink for text and a dimmer blue-grey for secondary text. One green accent carries
+   the radar's signal (the mark, the positive numbers, the active tab, the implied-value
+   bars); cyan marks live-token rows, amber is reserved for warnings and a soft red for
+   negative growth. Everything is a CSS variable on :root, so the whole theme turns on a
+   handful of values and no colour is ever written twice. */
+/* Type is two families: the system sans for prose and a monospace for numbers, ranks and
+   labels, because tabular figures must line up down a column. Spacing is a seven-step
+   scale (4px to 48px) and the radii are two: 8px for controls, 14px for panels. */
+/* Layout: a centred shell capped at 1320px, a header row, a two-column lede (the pitch on
+   the left, the facts on the right), a controls row, then the table panel and the model
+   panel. The detail drawer is a fixed panel on the right, 560px wide, over a dimmed
+   backdrop. Below 900px the lede collapses to one column, the facts lose their left border
+   for a top border, and the search field goes full width. Reduced-motion users get all
+   transitions and animations cut to near zero. */
 :root {
   --canvas: #0a0f1a;
   --surface: #101a2c;
@@ -79,6 +94,10 @@ a { color: var(--accent); }
 .tabs button[aria-pressed="true"] { background: var(--accent); color: #06281c; font-weight: 600; }
 .count { margin-left: auto; color: var(--muted); font-size: 13px; align-self: center; }
 
+/* The board: a raised panel with a horizontally scrolling table. Rows are pointer
+   targets (the whole row opens the detail drawer) and the selected row is tinted with
+   the accent at low opacity. Numbers use the monospace family with tabular figures so
+   columns of dollars and days stay aligned. */
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); overflow: hidden; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -110,6 +129,10 @@ tbody tr[data-selected="true"] { background: rgba(46, 230, 168, 0.08); }
 .button { min-height: 36px; padding: 0 var(--step-4); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
 .button.primary { background: var(--accent); border-color: var(--accent); color: #06281c; font-weight: 600; }
 
+/* The detail drawer: a fixed panel docked to the right edge, 560px wide (94vw on small
+   screens), scrolling independently over a dimmed backdrop. Its sections are separated
+   by hairlines; the equation is a monospace grid of label/value pairs and the farm steps
+   are an ordered list with the cost and time in muted monospace under each action. */
 .detail {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 94vw); z-index: 10;
   background: var(--surface); border-left: 1px solid var(--border); padding: var(--step-5);
